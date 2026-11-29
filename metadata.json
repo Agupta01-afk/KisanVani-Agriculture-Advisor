@@ -1,0 +1,12 @@
+{
+  "name": "Remix KisanVani — AGRI-ADVISOR",
+  "description": "AI-powered bilingual agricultural assistant for farmers with live weather, crop advisory, disease vision scan, mandi prices, voice AI, and farmer community.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
