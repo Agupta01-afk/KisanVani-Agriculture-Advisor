@@ -8,8 +8,10 @@ import {
   Loader2,
   MapPin,
   Mic,
+  RefreshCw,
   Search,
   Sun,
+  Thermometer,
   Wind,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -220,9 +222,26 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"
+            data-testid="weather-error"
+            className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"
           >
-            {error}
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (weather || query.trim()) {
+                  void searchByQuery(weather ? weather.locationName : query);
+                } else {
+                  handleGeolocation();
+                }
+              }}
+              disabled={loading}
+              data-testid="weather-retry-button"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start rounded-lg border border-red-300 bg-white px-3 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100 disabled:opacity-60 sm:self-auto dark:border-red-800 dark:bg-transparent dark:text-red-200 dark:hover:bg-red-950/50"
+            >
+              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{lang === 'hi' ? 'पुनः प्रयास' : 'Retry'}</span>
+            </button>
           </div>
         )}
 
@@ -256,9 +275,12 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
                     {lang === 'hi' ? weather.current.conditionLabelHi : weather.current.conditionLabelEn}
                   </span>
                 </div>
+                <div className="mt-1 text-xs text-emerald-200/75">
+                  {lang === 'hi' ? 'महसूस होता है' : 'Feels like'} {weather.current.apparentTempC}°C
+                </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 border-t border-white/15 pt-3 text-xs sm:border-t-0 sm:pt-0">
+              <div className="grid grid-cols-2 gap-4 border-t border-white/15 pt-3 text-xs sm:grid-cols-5 sm:border-t-0 sm:pt-0">
                 <div className="flex items-center gap-2">
                   <Droplets className="size-4 text-sky-300" aria-hidden="true" />
                   <div>
@@ -274,10 +296,35 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <CloudRain className="size-4 text-sky-200" aria-hidden="true" />
+                  <div>
+                    <div className="text-emerald-200/75">{lang === 'hi' ? 'वर्षा' : 'Rainfall'}</div>
+                    <div className="font-mono-num text-sm font-semibold">{weather.current.precipitationMm} mm</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
                   <Wind className="size-4 text-amber-300" aria-hidden="true" />
                   <div>
                     <div className="text-emerald-200/75">{lang === 'hi' ? 'हवा' : 'Wind'}</div>
                     <div className="font-mono-num text-sm font-semibold">{weather.current.windSpeedKmh} km/h</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Sun className="size-4 text-orange-300" aria-hidden="true" />
+                  <div>
+                    <div className="text-emerald-200/75">{lang === 'hi' ? 'यूवी सूचकांक' : 'UV Index'}</div>
+                    <div className="font-mono-num text-sm font-semibold">
+                      {weather.current.uvIndexMaxToday === null ? '—' : weather.current.uvIndexMaxToday}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Thermometer className="size-4 text-teal-300" aria-hidden="true" />
+                  <div>
+                    <div className="text-emerald-200/75">{lang === 'hi' ? 'मिट्टी की नमी' : 'Soil Moisture'}</div>
+                    <div className="font-mono-num text-sm font-semibold">
+                      {weather.current.soilMoisturePct === null ? '—' : `${weather.current.soilMoisturePct}%`}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -325,9 +372,21 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
                         <span>{day.tempMaxC}°</span>
                         <span className="text-slate-500 dark:text-slate-400">{day.tempMinC}°</span>
                       </div>
-                      <div className="font-mono-num mt-1 text-[11px] text-sky-700 dark:text-sky-300">
-                        {lang === 'hi' ? 'बारिश' : 'Rain'}: {day.rainProbabilityPct}%
+                      <div className="font-mono-num mt-1 flex items-center justify-between text-[11px] text-sky-700 dark:text-sky-300">
+                        <span>
+                          {lang === 'hi' ? 'बारिश' : 'Rain'}: {day.rainProbabilityPct}%
+                        </span>
+                        <span>
+                          {day.precipitationMm > 0
+                            ? `${lang === 'hi' ? 'मिमी' : ''} ${day.precipitationMm}${lang === 'hi' ? '' : ' mm'}`
+                            : ''}
+                        </span>
                       </div>
+                      {day.uvIndexMax !== null && (
+                        <div className="font-mono-num mt-0.5 text-[11px] text-orange-700 dark:text-orange-300">
+                          {lang === 'hi' ? 'यूवी' : 'UV'}: {day.uvIndexMax}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

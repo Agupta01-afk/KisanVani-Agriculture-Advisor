@@ -24,9 +24,13 @@ export interface LiveWeatherPayload {
   longitude: number;
   current: {
     tempC: number;
+    apparentTempC: number;
     humidityPct: number;
     windSpeedKmh: number;
     rainProbabilityPct: number;
+    precipitationMm: number;
+    uvIndexMaxToday: number | null;
+    soilMoisturePct: number | null;
     conditionCode: number;
     conditionLabelEn: string;
     conditionLabelHi: string;
@@ -39,6 +43,7 @@ export interface LiveWeatherPayload {
     rainProbabilityPct: number;
     precipitationMm: number;
     windMaxKmh: number;
+    uvIndexMax: number | null;
     conditionCode: number;
     conditionLabelEn: string;
     conditionLabelHi: string;
