@@ -14,7 +14,7 @@ import {
   Thermometer,
   Wind,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { UI_TEXT } from '../i18n/translations';
 import { apiFetch } from '../lib/api';
 import type { Language, LiveWeatherPayload } from '../types/agri';
@@ -48,6 +48,13 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
   const [query, setQuery] = useState(defaultLocation || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Ignores late GPS responses so an old geolocation result or failure can
+  // never overwrite a newer successful search.
+  const requestSeqRef = useRef(0);
+
+  function isStaleRequest(reqId: number): boolean {
+    return requestSeqRef.current !== reqId;
+  }
 
   async function searchByQuery(target: string) {
     const clean = target.trim();
@@ -59,15 +66,19 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
       );
       return;
     }
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError('');
     try {
       const data = await apiFetch<LiveWeatherPayload>(`/api/weather?q=${encodeURIComponent(clean)}`);
+      if (isStaleRequest(reqId)) return;
+      setError('');
       onWeatherLoaded(data);
     } catch (err) {
+      if (isStaleRequest(reqId)) return;
       setError(err instanceof Error ? err.message : 'Unable to fetch weather.');
     } finally {
-      setLoading(false);
+      if (!isStaleRequest(reqId)) setLoading(false);
     }
   }
 
@@ -78,34 +89,58 @@ export function WeatherSection({ lang, weather, onWeatherLoaded, defaultLocation
 
   function handleGeolocation() {
     if (!navigator.geolocation) {
-      setError(lang === 'hi' ? 'आपके ब्राउज़र में GPS लोकेशन उपलब्ध नहीं है।' : 'Geolocation is not supported in this browser.');
+      setError(
+        lang === 'hi'
+          ? 'आपके ब्राउज़र में GPS लोकेशन उपलब्ध नहीं है। कृपया ऊपर शहर या पिन कोड लिखकर खोजें।'
+          : 'Geolocation is not supported in this browser. Please search by city or PIN code above.'
+      );
       return;
     }
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError('');
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        if (isStaleRequest(reqId)) return;
         try {
           const data = await apiFetch<LiveWeatherPayload>(
             `/api/weather?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`
           );
+          if (isStaleRequest(reqId)) return;
           setQuery(data.locationName);
+          setError('');
           onWeatherLoaded(data);
         } catch (err) {
+          if (isStaleRequest(reqId)) return;
           setError(err instanceof Error ? err.message : 'Could not fetch GPS weather.');
         } finally {
-          setLoading(false);
+          if (!isStaleRequest(reqId)) setLoading(false);
         }
       },
-      () => {
+      (geoErr) => {
+        if (isStaleRequest(reqId)) return;
         setLoading(false);
-        setError(
-          lang === 'hi'
-            ? 'लोकेशन अनुमति नहीं मिली। कृपया ऊपर शहर या पिन कोड लिखकर खोजें।'
-            : 'Location permission denied. Please search by city or PIN code above.'
-        );
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setError(
+            lang === 'hi'
+              ? 'लोकेशन की अनुमति नहीं मिली। कोई बात नहीं — ऊपर अपना शहर, गांव या पिन कोड लिखकर खोजें।'
+              : 'Location permission was not granted. No problem — search by your city, village, or PIN code above.'
+          );
+        } else if (geoErr.code === geoErr.POSITION_UNAVAILABLE) {
+          setError(
+            lang === 'hi'
+              ? 'आपकी लोकेशन अभी पता नहीं कर सके। कृपया ऊपर शहर या पिन कोड लिखकर खोजें।'
+              : 'We could not determine your location right now. Please search by city or PIN code above.'
+          );
+        } else {
+          setError(
+            lang === 'hi'
+              ? 'लोकेशन लेने में बहुत समय लगा। कृपया फिर कोशिश करें या ऊपर शहर या पिन कोड लिखकर खोजें।'
+              : 'Getting your location took too long. Please try again, or search by city or PIN code above.'
+          );
+        }
       },
-      { timeout: 8000 }
+      { timeout: 8000, maximumAge: 300000 }
     );
   }
 
